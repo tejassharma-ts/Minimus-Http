@@ -1,25 +1,143 @@
 package headers
 
 import (
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestRequestLineParse(t *testing.T) {
-	// Test: Valid single header
+	// Test: Multiple valid headers
 	headers := NewHeaders()
-	data := []byte("Host: localhost:42069\r\n\r\n")
+	data := []byte("Host: localhost:42069\r\nUser-Agent: firefox\r\nAccept: */*\r\n\r\n")
+
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
-	require.NotNil(t, headers)
 	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "firefox", headers["User-Agent"])
+	assert.Equal(t, "*/*", headers["Accept"])
+	assert.Equal(t, len(data)-2, n)
+	assert.True(t, done)
+
+	// Test: Header with multiple colons
+	headers = NewHeaders()
+	data = []byte("Referer: https://example.com:8080/path\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "https://example.com:8080/path", headers["Referer"])
+	assert.True(t, done)
+
+	// Test: Leading whitespace in value
+	headers = NewHeaders()
+	data = []byte("Host:    localhost:42069\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.True(t, done)
+
+	// Test: Trailing whitespace in value
+	headers = NewHeaders()
+	data = []byte("Host: localhost:42069   \r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.True(t, done)
+
+	// Test: Invalid spacing before field name
+	headers = NewHeaders()
+	data = []byte("       Host: localhost:42069\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Missing colon
+	headers = NewHeaders()
+	data = []byte("Host localhost:42069\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Empty field name
+	headers = NewHeaders()
+	data = []byte(": localhost:42069\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// TODO: add a support for this. Since the header is valid but should rejected by server
+	// not the parser
+	// Test: Empty header value
+	// headers = NewHeaders()
+	// data = []byte("Host:\r\n\r\n")
+	//
+	// n, done, err = headers.Parse(data)
+	// require.NoError(t, err)
+	// assert.Equal(t, "", headers["Host"])
+	// assert.Equal(t, len(data)-2, n)
+	// assert.True(t, done)
+
+	// Test: Header value containing commas
+	headers = NewHeaders()
+	data = []byte("Accept: text/html, application/json, */*\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "text/html, application/json, */*", headers["Accept"])
+	assert.True(t, done)
+
+	// Test: Incomplete header
+	headers = NewHeaders()
+	data = []byte("Host: local")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Multiple headers, last one incomplete
+	headers = NewHeaders()
+	data = []byte("Host: localhost:42069\r\nUser-Agent: fire")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.NotContains(t, headers, "User-Agent")
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
 
-	// Test: Invalid spacing header
+	// Test: Empty input
 	headers = NewHeaders()
-	data = []byte("       Host: localhost:42069\r\n\r\n")
+	data = []byte("")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Only terminating CRLF
+	headers = NewHeaders()
+	data = []byte("\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, 0, n)
+	assert.True(t, done)
+
+	// TODO: Host: localhost\n\n
+	// Test: Invalid line ending (LF instead of CRLF)
+	headers = NewHeaders()
+	data = []byte("Host: localhost\n\n")
+
 	n, done, err = headers.Parse(data)
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
