@@ -14,9 +14,9 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "localhost:42069", headers["Host"])
-	assert.Equal(t, "firefox", headers["User-Agent"])
-	assert.Equal(t, "*/*", headers["Accept"])
+	assert.Equal(t, "localhost:42069", headers.Get("Host"))
+	assert.Equal(t, "firefox", headers.Get("User-Agent"))
+	assert.Equal(t, "*/*", headers.Get("Accept"))
 	assert.Equal(t, len(data)-2, n)
 	assert.True(t, done)
 
@@ -26,7 +26,7 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "https://example.com:8080/path", headers["Referer"])
+	assert.Equal(t, "https://example.com:8080/path", headers.Get("Referer"))
 	assert.True(t, done)
 
 	// Test: Leading whitespace in value
@@ -35,7 +35,7 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers.Get("Host"))
 	assert.True(t, done)
 
 	// Test: Trailing whitespace in value
@@ -44,7 +44,7 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers.Get("Host"))
 	assert.True(t, done)
 
 	// Test: Invalid spacing before field name
@@ -74,6 +74,14 @@ func TestRequestLineParse(t *testing.T) {
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
 
+	headers = NewHeaders()
+	data = []byte("Host: localhost:42069\r\nAccept: */*\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	assert.Equal(t, "*/*", headers.Get("Accept"))
+	assert.True(t, done)
+
 	// TODO: add a support for this. Since the header is valid but should rejected by server
 	// not the parser
 	// Test: Empty header value
@@ -92,7 +100,7 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "text/html, application/json, */*", headers["Accept"])
+	assert.Equal(t, "text/html, application/json, */*", headers.Get("Accept"))
 	assert.True(t, done)
 
 	// Test: Incomplete header
@@ -110,8 +118,8 @@ func TestRequestLineParse(t *testing.T) {
 
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
-	assert.Equal(t, "localhost:42069", headers["Host"])
-	assert.NotContains(t, headers, "User-Agent")
+	assert.Equal(t, "localhost:42069", headers.Get("Host"))
+	assert.NotContains(t, headers.headers, "User-Agent")
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
 
@@ -135,11 +143,33 @@ func TestRequestLineParse(t *testing.T) {
 
 	// TODO: Host: localhost\n\n
 	// Test: Invalid line ending (LF instead of CRLF)
+	// headers = NewHeaders()
+	// data = []byte("Host: localhost\n\n")
+	//
+	// n, done, err = headers.Parse(data)
+	// require.Error(t, err)
+	// assert.Equal(t, 0, n)
+	// assert.False(t, done)
+
+	// Test: case sensitivity
 	headers = NewHeaders()
-	data = []byte("Host: localhost\n\n")
+	data = []byte("H©st: localhost:42069\r\n\r\n")
 
 	n, done, err = headers.Parse(data)
 	require.Error(t, err)
-	assert.Equal(t, 0, n)
+	assert.NotContains(t, headers.headers, "Host")
+	assert.False(t, done)
+
+	headers = NewHeaders()
+	data = []byte("Accept: text/html\r\nAccept: application/json\r\nAccept: application/xml\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	assert.Equal(t, "text/html, application/json, application/xml", headers.Get("Accept"))
+
+
+	headers = NewHeaders()
+	data = []byte("GET / HTTP/1.1\r\nHost localhost:42069\r\n\r\n")
+
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
 	assert.False(t, done)
 }

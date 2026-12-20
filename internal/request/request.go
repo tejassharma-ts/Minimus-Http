@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"scratch.http/internal/headers"
 	"strings"
 )
 
@@ -23,7 +24,8 @@ type RequestLine struct {
 
 type Request struct {
 	RequestLine RequestLine
-	status      TaskStatus
+	Headers     *headers.Headers
+	Status      TaskStatus
 }
 
 type TaskStatus string
@@ -31,6 +33,7 @@ type TaskStatus string
 const (
 	Initialized TaskStatus = "initialized"
 	Done        TaskStatus = "done"
+	Headers     TaskStatus = "headers"
 )
 
 func validateRQ(chunksRQ []string) (*RequestLine, error) {
@@ -84,30 +87,58 @@ func (r *Request) parse(data []byte) (int, error) {
 	readUpto := 0
 
 	for {
-		rqLine, n, err := parseRequestLine(data[readUpto:])
-		if err != nil {
-			r.status = Done
-			return 0, RQ_MALFORMED
-		}
+		switch r.Status {
+		case Initialized:
+			rqLine, n, err := parseRequestLine(data[readUpto:])
+			if err != nil {
+				r.Status = Done
+				return 0, RQ_MALFORMED
+			}
 
-		//  we havne't encontered \r\n yet
-		// take more bytes
-		if n == 0 {
-			break
+			//  we havne't encontered \r\n yet
+			// take more bytes
+			if n == 0 {
+				return readUpto, nil
+			}
+			// we have successfully parse the request line
+			r.RequestLine = *rqLine
+			readUpto += n
+			r.Status = Headers
+
+		case Headers:
+			n, done, err := r.Headers.Parse(data[readUpto:])
+
+			if done {
+				r.Status = Done
+			}
+
+			//  we havne't encontered \r\n yet
+			// take more bytes
+			if n == 0 {
+				return readUpto, nil
+			}
+
+			if err != nil {
+				r.Status = Done
+				return 0, err
+			}
+
+			readUpto += n
+
+		case Done:
+			return readUpto, nil
+		default:
+			panic("Something went wrong!")
 		}
-		// we have successfully parse the request line
-		r.RequestLine = *rqLine
-		r.status = Done
-		return readUpto, nil
 	}
-	return readUpto, nil
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	buf := make([]byte, 2042)
 
 	request := Request{
-		status: Initialized,
+		Status:  Initialized,
+		Headers: headers.NewHeaders(),
 	}
 
 	readIndex := 0
@@ -126,7 +157,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 		// Handle EOF only after processing the bytes returned by Read.
 		if readErr == io.EOF {
-			if request.status != Done {
+			if request.Status != Done {
 				return nil, io.ErrUnexpectedEOF
 			}
 			break
