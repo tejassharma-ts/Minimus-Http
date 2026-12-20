@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"scratch.http/internal/headers"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +26,7 @@ type RequestLine struct {
 type Request struct {
 	RequestLine RequestLine
 	Headers     *headers.Headers
+	Body        []byte
 	Status      TaskStatus
 }
 
@@ -34,10 +36,11 @@ const (
 	Initialized TaskStatus = "initialized"
 	Done        TaskStatus = "done"
 	Headers     TaskStatus = "headers"
+	Body        TaskStatus = "body"
 )
 
 func validateRQ(chunksRQ []string) (*RequestLine, error) {
-	if chunksRQ[0] != "GET" {
+	if chunksRQ[0] != "GET" && chunksRQ[0] != "POST" {
 		return nil, RQ_supported
 	}
 
@@ -109,7 +112,7 @@ func (r *Request) parse(data []byte) (int, error) {
 			n, done, err := r.Headers.Parse(data[readUpto:])
 
 			if done {
-				r.Status = Done
+				r.Status = Body
 			}
 
 			//  we havne't encontered \r\n yet
@@ -125,6 +128,43 @@ func (r *Request) parse(data []byte) (int, error) {
 
 			readUpto += n
 
+		case Body:
+			idx := strings.Index(string(data[readUpto:]), RQ_SEPERATOR)
+			if idx == 0 {
+				// starting \r\n
+				readUpto += 2
+			}
+			contentLength := r.Headers.Get("content-length")
+			// no content length header
+			if contentLength == "" {
+				r.Status = Done // nothing to parse
+				return readUpto, nil
+			}
+
+			contentLengthI, err := strconv.Atoi(contentLength)
+
+			if contentLengthI == 0 {
+				r.Status = Done // nothing to parse
+				return readUpto, nil
+			}
+
+			if err != nil {
+				// ... handle error
+				panic(err)
+			}
+
+			currentDataLen := len(data[readUpto:])
+
+			// need more bytes
+			if currentDataLen < contentLengthI {
+				return readUpto, nil
+			}
+			if currentDataLen > contentLengthI {
+				return 0, fmt.Errorf("Body is more than the content-length sent")
+			}
+
+			r.Body = append(r.Body, data[readUpto:readUpto+contentLengthI]...)
+			r.Status = Done
 		case Done:
 			return readUpto, nil
 		default:

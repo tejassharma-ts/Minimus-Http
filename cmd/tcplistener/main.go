@@ -34,5 +34,7 @@ func main() {
 
 		fmt.Printf("Headers: \n")
 		req.Headers.Iterate()
+		fmt.Printf("Body: \n")
+		fmt.Println(string(req.Body))
 	}
 }
