@@ -1,12 +1,25 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net"
+
+	"scratch.http/internal/request"
+	"scratch.http/internal/response"
 )
+
+type HandlerError struct {
+	StatusCode int
+	Message    string
+}
+
+type Handler func(w io.Writer, req *request.Request) *HandlerError
 
 type Server struct {
 	listener net.Listener
+	handler  Handler
 }
 
 func (s *Server) Close() error {
@@ -16,13 +29,30 @@ func (s *Server) Close() error {
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 
-	fmt.Fprint(conn,
-		"HTTP/1.1 200 OK\r\n"+
-			"Content-Type: text/plain\r\n"+
-			"Content-Length: 12\r\n"+
-			"\r\n"+
-			"Hello World!",
-	)
+	headers := response.GetDefaultHeaders(0)
+	r, err := request.RequestFromReader(conn)
+	if err != nil {
+		response.WriteStatusLine(conn, 400)
+		response.WriteHeaders(conn, headers)
+	}
+
+	writer := bytes.NewBuffer([]byte{})
+	handleError := s.handler(writer, r)
+
+	var body []byte = nil
+	statusCode := 200
+	if handleError != nil {
+		statusCode = handleError.StatusCode
+		body = []byte(handleError.Message)
+	} else {
+		body = writer.Bytes()
+	}
+
+	headers.Replace("Content-length", fmt.Sprintf("%d", len(body)))
+	response.WriteStatusLine(conn, statusCode)
+	response.WriteHeaders(conn, headers)
+	conn.Write(body)
+
 }
 
 func (s *Server) listen() {
@@ -35,7 +65,7 @@ func (s *Server) listen() {
 	}
 }
 
-func Serve(port int) (*Server, error) {
+func Serve(port int, handler Handler) (*Server, error) {
 	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
@@ -43,6 +73,7 @@ func Serve(port int) (*Server, error) {
 
 	s := &Server{
 		listener: l,
+		handler:  handler,
 	}
 
 	go s.listen()

@@ -45,6 +45,10 @@ func (h *Headers) Set(key, value string) {
 	}
 }
 
+func (h *Headers) Replace(key, value string) {
+	h.headers[strings.ToLower(key)] = value
+}
+
 func (h *Headers) Iterate() {
 	for key, value := range h.headers {
 		fmt.Printf("%s: %s\n", key, value)
@@ -102,6 +106,12 @@ func (h *Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 
 	return read, true, nil
+}
+
+func (h *Headers) ForEach(callback func(key, value string)) {
+	for key, value := range h.headers {
+		callback(key, value)
+	}
 }
 
 func NewHeaders() *Headers {

@@ -213,6 +213,12 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			copy(buf, buf[consumed:readIndex])
 			readIndex = remaining
 		}
+
+		// I notice when using curl the this goes to infine loop and get block to Read
+		// call eventually waiting for more data
+		if request.Status == Done {
+			return &request, nil
+		}
 	}
 
 	return &request, nil
