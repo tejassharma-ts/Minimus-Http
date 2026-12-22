@@ -49,6 +49,10 @@ func (h *Headers) Replace(key, value string) {
 	h.headers[strings.ToLower(key)] = value
 }
 
+func (h *Headers) Remove(key string) {
+	delete(h.headers, key)
+}
+
 func (h *Headers) Iterate() {
 	for key, value := range h.headers {
 		fmt.Printf("%s: %s\n", key, value)

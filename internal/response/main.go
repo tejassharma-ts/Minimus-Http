@@ -11,7 +11,9 @@ import (
 type StatusCode string
 
 type Writer struct {
-	write io.Writer
+	write    io.Writer
+	initiate bool
+	done     bool
 }
 
 func NewWriter(writer io.Writer) *Writer {
@@ -73,4 +75,19 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	n, err := w.write.Write(p)
 
 	return n, err
+}
+
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	n, err := w.write.Write(p)
+	return n, err
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	n, err := w.write.Write([]byte("0\r\n\r\n"))
+	return n, err
+}
+
+func (w *Writer) WriteTrailers(h *headers.Headers) error {
+	w.WriteHeaders(h)
+	return nil
 }
