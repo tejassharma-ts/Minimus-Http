@@ -10,6 +10,16 @@ import (
 
 type StatusCode string
 
+type Writer struct {
+	write io.Writer
+}
+
+func NewWriter(writer io.Writer) *Writer {
+	return &Writer{
+		write: writer,
+	}
+}
+
 const (
 	StatusOk    StatusCode = "HTTP/1.1 200 OK\r\n"
 	BadRequest  StatusCode = "HTTP/1.1 400 Bad Request\r\n"
@@ -18,7 +28,7 @@ const (
 	ServerError StatusCode = "HTTP/1.1 500 Internal Server Error\r\n"
 )
 
-func WriteStatusLine(w io.Writer, statusCode int) error {
+func (w *Writer) WriteStatusLine(statusCode int) error {
 	var statusLine StatusCode
 
 	switch statusCode {
@@ -36,7 +46,7 @@ func WriteStatusLine(w io.Writer, statusCode int) error {
 		return fmt.Errorf("unsupported HTTP status code: %d", statusCode)
 	}
 
-	_, err := io.WriteString(w, string(statusLine))
+	_, err := w.write.Write([]byte(statusLine))
 	return err
 }
 
@@ -49,12 +59,18 @@ func GetDefaultHeaders(contentLen int) *headers.Headers {
 	return headers
 }
 
-func WriteHeaders(w io.Writer, headers *headers.Headers) error {
+func (w *Writer) WriteHeaders(headers *headers.Headers) error {
 	b := []byte{}
 	headers.ForEach(func(key, value string) {
 		b = fmt.Appendf(b, "%s:%s\r\n", key, value)
 	})
 	b = fmt.Append(b, "\r\n")
-	_, err := w.Write(b)
+	_, err := w.write.Write(b)
 	return err
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	n, err := w.write.Write(p)
+
+	return n, err
 }
